@@ -1,0 +1,72 @@
+name: 'CSV Formula Injection Audit'
+author: 'CHInatsuShita'
+description: 'Audit CSV/TSV files offline for OWASP Excel formula injections, UTF-8 BOMs, schema drift, mixed dates, and duplicate keys.'
+
+branding:
+  icon: 'table'
+  color: 'purple'
+
+inputs:
+  path:
+    description: 'File, directory, or newline/comma-separated paths to audit (.csv and .tsv files).'
+    required: false
+    default: '.'
+  dedupe-key:
+    description: 'Optional column name to audit for exact and fuzzy duplicate keys (e.g. email).'
+    required: false
+    default: ''
+  fail-on-issues:
+    description: 'Fail the workflow step when formula injections or spreadsheet hygiene issues are detected.'
+    required: false
+    default: 'true'
+  write-summary:
+    description: 'Write a Markdown audit summary table to $GITHUB_STEP_SUMMARY.'
+    required: false
+    default: 'true'
+
+outputs:
+  formula-injections:
+    description: 'Total OWASP spreadsheet formula injection payloads detected.'
+    value: ${{ steps.audit.outputs.formula-injections }}
+  issues-found:
+    description: 'Total security and spreadsheet hygiene issues detected across scanned files.'
+    value: ${{ steps.audit.outputs.issues-found }}
+  files-scanned:
+    description: 'Total number of CSV/TSV files scanned.'
+    value: ${{ steps.audit.outputs.files-scanned }}
+  status:
+    description: 'Overall audit status (pass or fail).'
+    value: ${{ steps.audit.outputs.status }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check Node.js runtime
+      id: check-node
+      shell: bash
+      run: |
+        if command -v node >/dev/null 2>&1; then
+          MAJOR=$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)
+          if [ "${MAJOR:-0}" -ge 20 ]; then
+            echo "need_node=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        fi
+        echo "need_node=true" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Node.js 20
+      if: steps.check-node.outputs.need_node == 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Run CSV Formula Injection Audit
+      id: audit
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_DEDUPE_KEY: ${{ inputs.dedupe-key }}
+        INPUT_FAIL_ON_ISSUES: ${{ inputs.fail-on-issues }}
+        INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: node "$ACTION_PATH/scripts/run-action.mjs"

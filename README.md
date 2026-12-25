@@ -1,8 +1,9 @@
 # csv-formula-audit
 
-**Zero-dependency offline CLI to audit CSV & TSV files for OWASP Excel formula injections, UTF-8 BOMs, schema header drift, mixed date formats, and exact/fuzzy duplicate keys — and sanitize them to clean RFC 4180 CSV.**
+**Zero-dependency offline CLI & GitHub Action to audit CSV & TSV files for OWASP Excel formula injections, UTF-8 BOMs, schema header drift, mixed date formats, and exact/fuzzy duplicate keys — and sanitize them to clean RFC 4180 CSV.**
 
 [![CI](https://github.com/CHInatsuShita/csv-formula-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/CHInatsuShita/csv-formula-audit/actions/workflows/ci.yml)
+[![Release v1.0.0](https://img.shields.io/github/v/release/CHInatsuShita/csv-formula-audit?color=8957e5)](https://github.com/CHInatsuShita/csv-formula-audit/releases/tag/v1.0.0)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](./package.json)
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
@@ -22,12 +23,80 @@ Unchecked exports from CRMs, webhooks, web forms, and vendor portals routinely c
 - **UTF-8 BOM & Structural Checks** — flags leading UTF-8 BOMs, duplicate/empty headers, ragged rows, and malformed RFC 4180 quoting.
 - **Multi-File Schema Header Drift** — compares 2+ CSV/TSV files against a baseline to flag missing columns, extra columns, casing/format drift, column reordering, and likely renames (`company` → `company_name`).
 - **Mixed Date Format Detection** — catches mixed `YYYY-MM-DD`, `MM/DD/YYYY`, `DD/MM/YYYY`, `DD-Mon-YY`, and text date styles across columns with smart `DD/MM` vs `MM/DD` disambiguation.
-- **Exact & Fuzzy Duplicate Keys (`--key email`)** — finds case/whitespace exact duplicates plus email alias variants (`alice.chen+promo@acme.io` ↔ `alice.chen@acme.io`), local/domain typos (`alcie.chen@acme.io`, `gmial.com`), and punctuation variants while guarding against sequential numeric IDs (`user1` vs `user2`).
+- **Exact & Fuzzy Duplicate Keys (`--key email` / `dedupe-key`)** — finds case/whitespace exact duplicates plus email alias variants (`alice.chen+promo@acme.io` ↔ `alice.chen@acme.io`), local/domain typos (`alcie.chen@acme.io`, `gmial.com`), and punctuation variants while guarding against sequential numeric IDs (`user1` vs `user2`).
 - **One-Command RFC 4180 Sanitizer (`--sanitize --out <file>`)** — neutralizes formula payloads with the OWASP-recommended leading apostrophe (`'`), strips UTF-8 BOMs, and writes clean RFC 4180 CSV.
 
 ---
 
-## Quickstart
+## Use in GitHub Actions (`uses: CHInatsuShita/csv-formula-audit@v1`)
+
+Gate pull requests, data exports, and ETL artifacts automatically — with **zero `npm install`**, inline PR annotations, and a Markdown audit table written directly to `$GITHUB_STEP_SUMMARY`.
+
+### Copy-Paste Workflow
+
+```yaml
+name: CSV Security & Hygiene Audit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  audit-csv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Audit CSV/TSV files for formula injections & hygiene drift
+        id: csv_audit
+        uses: CHInatsuShita/csv-formula-audit@v1
+        with:
+          path: data/exports        # file, directory, or newline/comma-separated paths (default: '.')
+          dedupe-key: email         # optional column for exact + fuzzy duplicate detection
+          fail-on-issues: 'true'    # set 'false' to report & set outputs without failing the step
+          write-summary: 'true'     # write Markdown summary tables to $GITHUB_STEP_SUMMARY
+
+      - name: Inspect audit outputs
+        if: always()
+        env:
+          AUDIT_STATUS: ${{ steps.csv_audit.outputs.status }}
+          FILES_SCANNED: ${{ steps.csv_audit.outputs.files-scanned }}
+          FORMULA_INJECTIONS: ${{ steps.csv_audit.outputs.formula-injections }}
+          ISSUES_FOUND: ${{ steps.csv_audit.outputs.issues-found }}
+        run: |
+          echo "Status: $AUDIT_STATUS"
+          echo "Files scanned: $FILES_SCANNED"
+          echo "Formula injections: $FORMULA_INJECTIONS"
+          echo "Total issues: $ISSUES_FOUND"
+```
+
+### Action Inputs
+
+| Input | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `path` | No | `.` | File, directory (recursively scans `.csv` & `.tsv`, skipping `.git` and `node_modules`), or newline/comma-separated paths. |
+| `dedupe-key` | No | `''` | Optional column header (e.g. `email`) to check for exact and fuzzy duplicate keys across scanned files. |
+| `fail-on-issues` | No | `'true'` | Exit non-zero when formula injections or spreadsheet hygiene issues are found. Set to `'false'` for advisory reporting. |
+| `write-summary` | No | `'true'` | Append a Markdown audit overview, file inventory, and escaped findings table to `$GITHUB_STEP_SUMMARY`. |
+
+### Action Outputs
+
+| Output | Example | Description |
+| :--- | :--- | :--- |
+| `formula-injections` | `3` | Total OWASP spreadsheet formula injection payloads detected across headers and cells. |
+| `issues-found` | `5` | Total security and hygiene issues detected (formula injections, UTF-8 BOMs, schema drift, structural errors, mixed dates, duplicates). |
+| `files-scanned` | `2` | Total number of `.csv` / `.tsv` files scanned. |
+| `status` | `pass` / `fail` | Overall audit status (`pass` when `issues-found == 0`, otherwise `fail` even if `fail-on-issues` is `'false'`). |
+
+> **Tip:** Need to fix flagged files interactively — mapping drifted headers across `.xlsx`/`.csv`/`.tsv` exports, resolving fuzzy duplicate clusters, normalizing dates, and neutralizing formula cells without uploading data to a cloud SaaS? Open them offline in the **[SheetMerge Web App](https://sheetmerge.pages.dev)** from **[ZeroUpload Studio](https://zeroupload-hub.pages.dev)**.
+
+---
+
+## CLI Quickstart
 
 Requires **Node.js 20+** (no `npm install` needed — zero dependencies!).
 
@@ -101,7 +170,7 @@ node bin/csv-formula-audit.mjs ./vendor-export.csv --key email --json
 node bin/csv-formula-audit.mjs ./dirty-export.csv --sanitize --out ./clean-export.csv
 ```
 
-### CI Exit Codes
+### CLI Exit Codes
 
 | Code | Meaning |
 | :--- | :--- |
@@ -134,9 +203,9 @@ if (!report.passed) {
 
 ## Need to visually map schemas, merge `.xlsx` + `.csv` + `.tsv`, and resolve duplicates offline?
 
-`csv-formula-audit` is ideal for terminal audits, pre-commit hooks, and CI/ETL gates.
+`csv-formula-audit` is ideal for GitHub Actions pull-request gates, terminal audits, pre-commit hooks, and ETL pipelines.
 
-When you need an interactive visual workbench to **merge misaligned `.csv`, `.tsv`, and Excel (`.xlsx`) files** without uploading sensitive customer or financial spreadsheets to a cloud SaaS, try **[SheetMerge](https://sheetmerge.pages.dev)** — part of the **[ZeroUpload Studio](https://zeroupload-hub.pages.dev)** suite of local-first browser privacy tools:
+When you need an interactive visual workbench to **merge misaligned `.csv`, `.tsv`, and Excel (`.xlsx`) files** without uploading sensitive customer or financial spreadsheets to a cloud SaaS, try the **[SheetMerge Web App](https://sheetmerge.pages.dev)** — part of **[ZeroUpload Studio](https://zeroupload-hub.pages.dev)**, a suite of 100% browser-local privacy tools:
 
 - Runs **100% locally in browser memory** (zero file uploads; works offline after load).
 - Interactive **multi-file schema mapper** with confidence scoring and custom column mapping.

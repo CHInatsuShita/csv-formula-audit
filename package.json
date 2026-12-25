@@ -1,7 +1,7 @@
 {
   "name": "csv-formula-audit",
   "version": "1.0.0",
-  "description": "Zero-dependency CLI to audit CSV/TSV files offline for OWASP Excel formula injections, UTF-8 BOMs, schema header drift, mixed date formats, and exact/fuzzy duplicate keys.",
+  "description": "Zero-dependency CLI & GitHub Action to audit CSV/TSV files offline for OWASP Excel formula injections, UTF-8 BOMs, schema header drift, mixed date formats, and exact/fuzzy duplicate keys.",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -13,6 +13,7 @@
     "excel",
     "data-hygiene",
     "data-quality",
+    "github-action",
     "cli",
     "nodejs"
   ],
