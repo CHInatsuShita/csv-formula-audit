@@ -1,0 +1,37 @@
+{
+  "name": "csv-formula-audit",
+  "version": "1.0.0",
+  "description": "Zero-dependency CLI to audit CSV/TSV files offline for OWASP Excel formula injections, UTF-8 BOMs, schema header drift, mixed date formats, and exact/fuzzy duplicate keys.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "csv",
+    "csv-injection",
+    "formula-injection",
+    "owasp",
+    "spreadsheet-security",
+    "excel",
+    "data-hygiene",
+    "data-quality",
+    "cli",
+    "nodejs"
+  ],
+  "bin": {
+    "csv-formula-audit": "./bin/csv-formula-audit.mjs"
+  },
+  "exports": {
+    ".": "./src/audit.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "demo": "node bin/csv-formula-audit.mjs --demo"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CHInatsuShita/csv-formula-audit.git"
+  },
+  "homepage": "https://sheetmerge.pages.dev"
+}
